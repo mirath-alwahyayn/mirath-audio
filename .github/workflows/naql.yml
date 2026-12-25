@@ -1,0 +1,60 @@
+# نقل دروس مأذون بها من مكتبة المسجد النبوي إلى Releases
+name: naql
+on:
+  push:
+    paths: ['naql/*.json']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: naql
+jobs:
+  naql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: git clone --depth 1 "https://github.com/$GH_REPO" repo && pip install -q mutagen==1.47.0
+      - shell: python
+        run: |
+          import glob, json, os, subprocess, sys, time, urllib.request
+          from mutagen.mp3 import MP3
+          D = os.environ.get('DRIVE', 'https://drive.usercontent.google.com/download?export=download&confirm=t&id=')
+          def gh(*a, ok=False):
+              r = subprocess.run(['gh', *a], capture_output=True, text=True)
+              if r.returncode and not ok: sys.exit(r.stderr[:500])
+              return r.stdout if not r.returncode else ''
+          def get(i, p):
+              for t in range(4):
+                  try:
+                      with urllib.request.urlopen(D + i, timeout=120) as r, open(p, 'wb') as f:
+                          while b := r.read(1 << 20): f.write(b)
+                      h = open(p, 'rb').read(3)
+                      if os.path.getsize(p) > 50000 and (h == b'ID3' or h[0] == 255 and h[1] > 223): return MP3(p).info.length
+                      e = 'not mp3'
+                  except Exception as x: e = str(x)[:120]
+                  print('   retry', t + 1, e, flush=True); time.sleep(10 * (t + 1))
+          bad = []
+          for j in sorted(glob.glob('repo/naql/*.json')):
+              for b in json.load(open(j, encoding='utf-8')):
+                  tag = b['tag']
+                  v = gh('release', 'view', tag, '--json', 'assets,body', ok=True)
+                  if not v:
+                      gh('release', 'create', tag, '--title', b['title'], '--notes', b['note'])
+                      v = '{"assets":[],"body":""}'
+                  v = json.loads(v)
+                  have = {a['name'] for a in v['assets']}
+                  L = {x.split('|')[0]: x for x in v['body'].splitlines() if x[:5].isdigit()}
+                  for n, i, t in b['files']:
+                      k = '%05d' % n; p = k + '.mp3'
+                      if p in have and k in L: continue
+                      s = get(i, p)
+                      if not s: bad.append(tag + ' ' + k); continue
+                      gh('release', 'upload', tag, p, '--clobber'); os.remove(p)
+                      L[k] = '%s|%d|%s' % (k, round(s / 60), t)
+                      gh('release', 'edit', tag, '--notes', b['note'] + '\n\n' + '\n'.join(L[x] for x in sorted(L)))
+                      print(tag, k, 'ok', flush=True)
+                  m = '%s: %d / %d' % (b['title'], len(L), len(b['files']))
+                  print(m); open(os.environ['GITHUB_STEP_SUMMARY'], 'a').write(m + '\n\n')
+          if bad: sys.exit('لم يكتمل: ' + '، '.join(bad))
