@@ -27,23 +27,47 @@ def mixlr(s):
     return bool(v), '', 0
 
 
+DBG = {}
+
+
 def youtube(c):
-    b = get('https://www.youtube.com/channel/%s/live?hl=en' % c)
-    if b is None or 'ytInitialData' not in b and 'canonical' not in b: return None
-    m = re.search(r'<link rel="canonical" href="https://www\.youtube\.com/watch\?v=([\w-]{11})"', b)
+    b = get('https://www.youtube.com/channel/%s/live?hl=en&persist_hl=1' % c)
+    if b is None: return None
+    h = re.search(r'<link rel="canonical" href="https://www\.youtube\.com/watch\?v=([\w-]{11})"', b)
+    o = re.search(r'<meta property="og:url" content="https://www\.youtube\.com/watch\?v=([\w-]{11})"', b)
+    e = re.search(r'"currentVideoEndpoint":\{.{0,600}?"videoId":"([\w-]{11})"', b, re.S)
+    d = re.search(r'"videoDetails":\{"videoId":"([\w-]{11})"(.{0,6000})', b, re.S)
+    m = h or o or e or d
+    now = re.search(r'"isLiveNow":\s*(true|false)', b); txt = re.search(r'"dateText":\{"simpleText":"([^"]{0,60})', b)
+    soon = bool(re.search(r'"isUpcoming":\s*true|"simpleText":"Scheduled for|"status":"LIVE_STREAM_OFFLINE"', b))
+    det = bool(d and re.search(r'"isLive":\s*true', d[2])); cnt = bool(re.search(r'"videoViewCountRenderer":\{.{0,900}?"isLive":\s*true', b, re.S))
+    if c == CTL: DBG['live'] = dict(len=len(b), can=bool(h), og=bool(o), end=bool(e), det=bool(d), now=now and now[1], txt=txt and txt[1], soon=soon, dlive=det, cnt=cnt,
+        play=(re.search(r'"playabilityStatus":\{"status":"([A-Z_]+)', b) or [0, ''])[1], title=(re.search(r'<title>([^<]{0,60})', b) or [0, ''])[1], n=len(re.findall(r'"isLive(?:Now)?":\s*true', b)))
     if not m: return False, '', 0   # لا بث: تفتح صفحة القناة
     v = m[1]
-    if re.search(r'"isLiveNow":\s*true', b): on = True
-    elif re.search(r'"isLiveNow":\s*false', b): on = False
-    else:   # بث قائم «Started streaming»، بخلاف المجدول «Scheduled for» والمنتهي «Streamed live»
-        on = bool(re.search(r'"dateText":\{"simpleText":"Started streaming', b))
+    on = now[1] == 'true' if now else txt[1].startswith('Started streaming') if txt else (det or cnt) and not soon
     s = re.search(r'"startTimestamp":"([^"]+)"', b); age = 0
     if s:
         from datetime import datetime
         try: age = time.time() - datetime.fromisoformat(s[1].replace('Z', '+00:00')).timestamp()
         except ValueError: pass
-    elif re.search(r'"Started streaming on ', b): age = LONG + 1   # بدأ في يوم سابق
+    elif txt and txt[1].startswith('Started streaming on '): age = LONG + 1   # بدأ في يوم سابق
     return on, v, age
+
+
+def streams(c):
+    """طريق ثانٍ: صفحة البثوث في القناة، وفيها علامة LIVE على البث القائم."""
+    b = get('https://www.youtube.com/channel/%s/streams?hl=en&persist_hl=1' % c)
+    if b is None: return None
+    r = []
+    for p in b.split('"lockupViewModel":{')[1:]:
+        k = re.search(r'"contentId":"([\w-]{11})"', p)
+        if k and re.search(r'BADGE_STYLE_LIVE|"text":"LIVE"', p): r.append(k[1])
+    for p in b.split('"videoRenderer":{')[1:]:
+        k = re.match(r'"videoId":"([\w-]{11})"', p)
+        if k and '"style":"LIVE"' in p: r.append(k[1])
+    if c == CTL: DBG['streams'] = dict(len=len(b), lock=b.count('"lockupViewModel":{'), vr=b.count('"videoRenderer":{'), live=len(r), title=(re.search(r'<title>([^<]{0,60})', b) or [0, ''])[1])
+    return (True, r[0], 0) if r else (False, '', 0)
 
 
 def main():
@@ -53,7 +77,11 @@ def main():
     was = {x['i']: x for x in old.get('on', []) if isinstance(x, dict)}
     with F.ThreadPoolExecutor(6) as x:
         a = {i: x.submit(mixlr, s) for i, s in MX.items()}; b = {i: x.submit(youtube, c) for i, c in YT.items()}; ctl = x.submit(youtube, CTL)
-    ctl = ctl.result(); ctl = bool(ctl and ctl[0]); on, er = [], []
+    ctl = ctl.result(); ctl = bool(ctl and ctl[0]); on, er, via = [], [], 1
+    if not ctl:   # القناة الدائمة لا تظهر: يُجرب الطريق الثاني
+        with F.ThreadPoolExecutor(4) as x: b2 = {i: x.submit(streams, c) for i, c in YT.items()}; c2 = x.submit(streams, CTL)
+        c2 = c2.result()
+        if c2 and c2[0]: ctl, b, via = True, b2, 2
     for i, f in list(a.items()) + list(b.items()):
         r = f.result()
         if r is None or i in YT and not r[0] and not ctl and i in was:
@@ -64,9 +92,9 @@ def main():
         p = was.get(i); s = p['s'] if p and p.get('s') and (i in MX or p.get('v') == r[1]) else now
         if now - s > LONG: on.append(dict(i=i, k='', v='', s=s, c=now)); continue   # مستمر منذ 12 ساعة: يُتابع ولا يظهر
         on.append(dict(i=i, k=r[1] or '%s@%d' % (i, s), v=r[1], s=s, c=now))
-    new = dict(t=now, on=on, ok=ctl, er=er)
+    new = dict(t=now, on=on, ok=ctl, er=er, via=via, dbg=DBG)
     print('يبث الآن:', [x['i'] for x in on if x['k']] or 'لا أحد', '| قراءة يوتيوب', 'سليمة' if ctl else 'غير سليمة', '| لم يجب:', er or 'لا شيء')
-    same = lambda d: json.dumps([sorted((x['i'], x['k']) for x in d.get('on', [])), d.get('ok'), d.get('er')])
+    same = lambda d: json.dumps([sorted((x['i'], x['k']) for x in d.get('on', [])), d.get('ok'), d.get('er'), d.get('via')])
     if same(new) != same(old) or now - old.get('t', 0) > 1500: json.dump(new, open('live.json', 'w', encoding='utf-8'), ensure_ascii=False)
     else: print('لا تغيير')
 
