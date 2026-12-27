@@ -1,0 +1,36 @@
+name: مصحف أوضح
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/mushaf.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: mushaf
+jobs:
+  mushaf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: mushaf-hd
+      - name: الصفحات الحالية للمقابلة
+        run: |
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/mirath-alwahyayn/mirath-radio.git /tmp/radio
+          git -C /tmp/radio sparse-checkout set mushaf
+          test "$(ls /tmp/radio/mushaf | wc -l)" -ge 602
+      - run: pip install -q opencv-python-headless numpy
+      - name: جلب الصفحات وقصها ومقابلتها
+        id: q
+        continue-on-error: true
+        run: |
+          mkdir -p /tmp/w && cp mushaf-hd/mushaf.py /tmp/w && cd /tmp/w
+          CUR=/tmp/radio/mushaf OUT=/tmp/w/mushaf-hd python mushaf.py
+      - name: حفظ التقرير، والصفحات إن طابقت كلها
+        run: |
+          cd /tmp/w && test -f taqrir-mushaf.json
+          push(){ rm -rf .git; git init -q -b "$1"; git config user.name mushaf; git config user.email mushaf@users.noreply.github.com
+            shift; git add "$@"; git commit -qm 'مصحف أوضح'; git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD; }
+          if [ "${{ steps.q.outcome }}" = success ]; then touch .nojekyll; push gh-pages .nojekyll taqrir-mushaf.json mushaf-hd; fi
+          push mushaf-taqrir taqrir-mushaf.json
