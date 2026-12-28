@@ -1,0 +1,40 @@
+name: توقيت الأبيات
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/tawqit.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: tawqit
+jobs:
+  tawqit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tawqit
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q 'transformers<5' numpy
+          command -v ffmpeg || { sudo apt-get update -q; sudo apt-get install -yq ffmpeg; }
+      - name: توقيت كل بيت
+        id: q
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          mkdir -p /tmp/w && cp tawqit/tawqit.py tawqit/abyat.json /tmp/w && cd /tmp/w
+          python tawqit.py abyat.json 2>&1 | tee sijill.txt
+      - name: حفظ النتيجة
+        if: always()
+        run: |
+          cd /tmp/w && touch sijill.txt && tail -c 6000 sijill.txt > s && mv s sijill.txt
+          echo "${{ steps.q.outcome }}" > hal.txt
+          git init -q -b tawqit; git config user.name tawqit; git config user.email tawqit@users.noreply.github.com
+          for f in hal.txt sijill.txt tawqit.json taqrir-tawqit.json; do [ -f "$f" ] && git add "$f"; done
+          git commit -qm 'توقيت الأبيات'
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:tawqit
