@@ -44,7 +44,7 @@ if __name__ == '__main__':
             if f is None: OUT['miss'].append(i)
             else: OUT['items'][i] = f
             if n % 200 == 0: print(n, 'من', len(I), round(time.time() - T0), 'ثانية', flush=True)
-    R = (get(Q + '/reciters?language=ar') or {}).get('reciters') or []; J = []
+    R = []; J = []
     print('القراء', len(R), flush=True)
     for r in R:
         if not re.search(WHO, r['name']): continue
@@ -54,6 +54,6 @@ if __name__ == '__main__':
             J += [[r['name'], m['name'], s, m['server'].rstrip('/') + f'/{s:03d}.mp3'] for s in SUR if s in have]
     print('سور للقياس', len(J), flush=True)
     with ThreadPoolExecutor(12) as ex: OUT['quran'] = list(ex.map(dur, J))
-    with gzip.open('mawad.json.gz', 'wt', encoding='utf-8') as g: json.dump(OUT, g, ensure_ascii=False, separators=(',', ':'))
-    print('العناصر', len(OUT['items']), 'تعذر', len(OUT['miss']), 'السور', sum(x[4] > 0 for x in OUT['quran']), 'من', len(J), 'الحجم', os.path.getsize('mawad.json.gz'))
+    with gzip.open('mawad2.json.gz', 'wt', encoding='utf-8') as g: json.dump(OUT, g, ensure_ascii=False, separators=(',', ':'))
+    print('العناصر', len(OUT['items']), 'تعذر', len(OUT['miss']), 'السور', sum(x[4] > 0 for x in OUT['quran']), 'من', len(J), 'الحجم', os.path.getsize('mawad2.json.gz'))
     if len(OUT['miss']) > .3 * len(I): sys.exit('تعذر كثير من العناصر')
