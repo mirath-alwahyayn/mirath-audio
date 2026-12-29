@@ -1,0 +1,81 @@
+name: تنقية الدروس
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/sawt.yml']
+  workflow_dispatch:
+    inputs:
+      dawr: {description: الدور, default: '1'}
+permissions:
+  contents: write
+  actions: write
+concurrency: sawt
+jobs:
+  tanqiya:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        s: [0, 1]
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: sawt
+      - run: |
+          sudo apt-get update -q >/dev/null 2>&1 || true
+          sudo apt-get install -yq ffmpeg >/dev/null 2>&1; ffmpeg -version | head -1
+          pip install -q --break-system-packages numpy scipy
+      - run: |
+          set -o pipefail
+          python3 sawt/sawt.py sawt/jobs.json ${{ matrix.s }} 2 18000 2>&1 | tee /tmp/sijill-${{ matrix.s }}.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nat-${{ matrix.s }}
+          path: |
+            /tmp/nat-${{ matrix.s }}.json
+            /tmp/sijill-${{ matrix.s }}.txt
+          retention-days: 3
+  natija:
+    needs: tanqiya
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      D: ${{ github.event.inputs.dawr || '1' }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {path: /tmp/n, merge-multiple: true}
+        continue-on-error: true
+      - run: |
+          mkdir -p /tmp/w && cd /tmp/w
+          gh api -H 'Accept: application/vnd.github.raw' "repos/$GH_REPO/contents/natija.json?ref=sawt" > qadim.json 2>/dev/null || echo '{}' > qadim.json
+          python3 - <<'P'
+          import glob, json, os
+          try: o = json.load(open('qadim.json'))
+          except Exception: o = {}
+          n = [json.load(open(f)) for f in glob.glob('/tmp/n/**/nat-*.json', recursive=True)]
+          r = {'durs': o.get('durs', {}), 'bad': [x for y in n for x in y['bad']], 'dawr': int(os.environ['D'])}
+          for y in n: r['durs'].update(y['durs'])
+          for k in ('done', 'left', 'miss'): r[k] = sum(y[k] for y in n)
+          r['shards'] = len(n); r['total'] = len(r['durs'])
+          json.dump(r, open('natija.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+          again = (r['left'] or r['miss'] or len(n) < 2) and r['dawr'] < 16
+          open('again', 'w').write('1' if again else '0'); open('idle', 'w').write('1' if not r['done'] else '0')
+          open('hal.txt', 'w').write(f"{'مستمر' if again else 'تم'}: نُقي {r['total']}، بقي {r['left']}، ينتظر أصله {r['miss']}، تعذر {len(r['bad'])}، الدور {r['dawr']}\n")
+          P
+          cat hal.txt; cat /tmp/n/sijill-*.txt /tmp/n/**/sijill-*.txt 2>/dev/null | tail -c 6000 > sijill.txt || true
+          git init -q -b sawt; git config user.name sawt; git config user.email sawt@users.noreply.github.com
+          git add hal.txt sijill.txt natija.json; git commit -qm 'نتيجة التنقية'
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GH_REPO.git" HEAD:sawt
+          if [ "$(cat again)" = 1 ]; then
+            [ "$(cat idle)" = 1 ] && sleep 2400
+            gh workflow run sawt.yml -f dawr=$((D+1))
+          fi
