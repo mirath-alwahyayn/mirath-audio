@@ -1,0 +1,35 @@
+name: مقارنة البصمات
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/muqarana.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: muqarana
+jobs:
+  muqarana:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: muqarana
+      - name: جمع البصمات
+        id: q
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          mkdir -p /tmp/w && cp muqarana/muqarana.py muqarana/ids.json /tmp/w && cd /tmp/w
+          python3 muqarana.py ids.json 2>&1 | tee sijill.txt
+      - name: حفظ النتيجة
+        if: always()
+        run: |
+          cd /tmp/w && touch sijill.txt && tail -c 6000 sijill.txt > s && mv s sijill.txt
+          echo "${{ steps.q.outcome }}" > hal.txt
+          git init -q -b muqarana; git config user.name muqarana; git config user.email muqarana@users.noreply.github.com
+          for f in hal.txt sijill.txt muqarana.json.gz; do [ -f "$f" ] && git add "$f"; done
+          git commit -qm 'بصمات الملفات'
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:muqarana
