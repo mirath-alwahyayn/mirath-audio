@@ -25,13 +25,17 @@ jobs:
           sudo apt-get update -q >/dev/null 2>&1 || true
           sudo apt-get install -yq ffmpeg >/dev/null 2>&1; which ffprobe
           mkdir -p /tmp/w && cp mawad/mawad.py mawad/mawad.json /tmp/w && cd /tmp/w
+          curl -sL -m 120 -A 'Mozilla/5.0' -o adhan-albani.mp3 'https://alathar.net/home/esound/index.php?op=stream&co=599&cntid=6687&ftype=1' || true; file adhan-albani.mp3 || true; ffprobe -v error -show_entries format=duration,size -of csv=p=0 adhan-albani.mp3 || rm -f adhan-albani.mp3
           python3 mawad.py mawad.json 2>&1 | tee sijill.txt
       - name: حفظ النتيجة
         if: always()
         run: |
           cd /tmp/w && touch sijill.txt && tail -c 6000 sijill.txt > s && mv s sijill.txt
           echo "${{ steps.q.outcome }}" > hal.txt
-          git init -q -b mawad; git config user.name mawad; git config user.email mawad@users.noreply.github.com
-          for f in hal.txt sijill.txt mawad.json.gz; do [ -f "$f" ] && git add "$f"; done
+          git init -q -b mawad2; git config user.name mawad; git config user.email mawad@users.noreply.github.com
+          for f in hal.txt sijill.txt mawad2.json.gz adhan-albani.mp3; do [ -f "$f" ] && git add "$f"; done
           git commit -qm 'مدد المقاطع'
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:mawad
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:mawad2
+          export GH_TOKEN='${{ github.token }}' GH_REPO='${{ github.repository }}'
+          gh release view natij >/dev/null 2>&1 || gh release create natij --title natij --notes 'نتائج المهام' --latest=false
+          gh release upload natij hal.txt sijill.txt $(ls mawad2.json.gz adhan-albani.mp3 2>/dev/null) --clobber
