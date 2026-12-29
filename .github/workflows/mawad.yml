@@ -1,0 +1,37 @@
+name: مدد القناتين
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/mawad.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: mawad
+jobs:
+  mawad:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: mawad
+      - name: جمع المدد
+        id: q
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          sudo apt-get update -q >/dev/null 2>&1 || true
+          sudo apt-get install -yq ffmpeg >/dev/null 2>&1; which ffprobe
+          mkdir -p /tmp/w && cp mawad/mawad.py mawad/mawad.json /tmp/w && cd /tmp/w
+          python3 mawad.py mawad.json 2>&1 | tee sijill.txt
+      - name: حفظ النتيجة
+        if: always()
+        run: |
+          cd /tmp/w && touch sijill.txt && tail -c 6000 sijill.txt > s && mv s sijill.txt
+          echo "${{ steps.q.outcome }}" > hal.txt
+          git init -q -b mawad; git config user.name mawad; git config user.email mawad@users.noreply.github.com
+          for f in hal.txt sijill.txt mawad.json.gz; do [ -f "$f" ] && git add "$f"; done
+          git commit -qm 'مدد المقاطع'
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:mawad
