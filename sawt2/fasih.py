@@ -1,5 +1,7 @@
 import json, os, traceback, torch, soundfile as sf
 from huggingface_hub import snapshot_download
+import transformers.pytorch_utils as pu
+if not hasattr(pu, 'isin_mps_friendly'): pu.isin_mps_friendly = torch.isin
 from TTS.tts.configs.xtts_config import XttsConfig
 from TTS.tts.models.xtts import Xtts
 J = json.load(open('jumal.json')); os.makedirs('out', exist_ok=True)
