@@ -1,0 +1,38 @@
+name: صوت فصيح
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/sawt3.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: sawt3
+jobs:
+  tawlid:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [fasih, silma]
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: sawt2
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.11'}
+      - run: |
+          cd sawt2; mkdir -p out; exec > >(tee out/log-${{ matrix.n }}.txt) 2>&1
+          sudo apt-get update -q >/dev/null 2>&1 || true; sudo apt-get install -yq ffmpeg libsndfile1 >/dev/null 2>&1
+          case ${{ matrix.n }} in
+          fasih) pip install -q torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cpu; pip install -q 'coqui-tts==0.27.5' soundfile huggingface_hub; pip list 2>/dev/null | grep -iE '^(torch|transformers|coqui|torchcodec)'; python fasih.py || { pip install -q 'transformers<4.56' torchcodec==0.7.0; python fasih.py; };;
+          silma) pip install -q --extra-index-url https://download.pytorch.org/whl/cpu silma-tts; curl -sfL -o ref.wav https://raw.githubusercontent.com/SILMA-AI/silma-tts/main/src/silma_tts/infer/ref_audio_samples/silma-ref-voice-commercial.wav; ls -l ref.wav; python silma3.py;;
+          esac || true
+          ls out | wc -l
+      - if: always()
+        run: |
+          cd sawt2 && tar czf /tmp/sawt3-${{ matrix.n }}.tgz out
+          gh release upload natij /tmp/sawt3-${{ matrix.n }}.tgz --clobber
