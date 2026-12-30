@@ -1,0 +1,54 @@
+name: فحص الصمت
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/samt.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: samt
+jobs:
+  fahs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        s: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: samt
+      - run: |
+          sudo apt-get update -q >/dev/null 2>&1 || true
+          sudo apt-get install -yq ffmpeg >/dev/null 2>&1; ffmpeg -version | head -1
+          pip install -q --break-system-packages numpy
+      - run: python3 samt/samt.py samt/jobs.json ${{ matrix.s }} 8
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: samt-${{ matrix.s }}
+          path: /tmp/samt-${{ matrix.s }}.json.gz
+          retention-days: 3
+  natija:
+    needs: fahs
+    if: always()
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {path: /tmp/n, merge-multiple: true}
+      - run: |
+          cd /tmp/n && python3 - <<'P'
+          import glob, gzip, json
+          O = {}
+          for f in glob.glob('**/samt-*.json.gz', recursive=True): O.update(json.load(gzip.open(f, 'rt')))
+          with gzip.open('samt-nat.json.gz', 'wt') as g: json.dump(O, g, separators=(',', ':'))
+          open('samt-hal.txt', 'w').write(f"تم: فُحص {sum(bool(v) for v in O.values())}، وتعذر {sum(not v for v in O.values())}\n")
+          P
+          cat samt-hal.txt
+          gh release view natij >/dev/null 2>&1 || gh release create natij --title natij --notes 'نتائج المهام' --latest=false
+          gh release upload natij samt-nat.json.gz samt-hal.txt --clobber
