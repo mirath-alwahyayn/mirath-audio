@@ -1,0 +1,46 @@
+name: أصوات مولدة
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/sawt2.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: sawt2
+jobs:
+  tawlid:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [silma, cbx, fasih]
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: sawt2
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.11'}
+      - run: |
+          cd sawt2; mkdir -p out; exec > >(tee out/log-${{ matrix.n }}.txt) 2>&1
+          sudo apt-get update -q >/dev/null 2>&1 || true; sudo apt-get install -yq ffmpeg >/dev/null 2>&1
+          case ${{ matrix.n }} in
+          silma) pip install -q --extra-index-url https://download.pytorch.org/whl/cpu silma-tts || pip install -q 'git+https://github.com/SILMA-AI/silma-tts.git'; python silma.py;;
+          cbx) pip install -q --extra-index-url https://download.pytorch.org/whl/cpu chatterbox-tts || pip install -q 'git+https://github.com/resemble-ai/chatterbox.git'; pip install -q 'setuptools<80'; python cbx.py;;
+          fasih) pip install -q huggingface_hub; python - <<'P'
+          from huggingface_hub import HfApi, hf_hub_download
+          i = HfApi().model_info('NightPrince/Fasih-TTS-V1', files_metadata=True)
+          print(i.cardData); [print(s.rfilename, s.size) for s in i.siblings]
+          print(open(hf_hub_download('NightPrince/Fasih-TTS-V1', 'README.md')).read())
+          P
+          ;;
+          esac || true
+          ls out | wc -l
+      - if: always()
+        run: |
+          cd sawt2 && tar czf /tmp/sawt2-${{ matrix.n }}.tgz out
+          gh release view natij >/dev/null 2>&1 || gh release create natij --title natij --notes 'نتائج المهام' --latest=false
+          gh release upload natij /tmp/sawt2-${{ matrix.n }}.tgz --clobber
