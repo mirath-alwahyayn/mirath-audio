@@ -1,0 +1,38 @@
+name: صوت فصيح 2
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/sawt4.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: sawt4
+jobs:
+  tawlid:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [fasih]
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: sawt2
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.11'}
+      - run: |
+          cd sawt2; mkdir -p out; exec > >(tee out/log-${{ matrix.n }}.txt) 2>&1
+          sudo apt-get update -q >/dev/null 2>&1 || true; sudo apt-get install -yq ffmpeg libsndfile1 >/dev/null 2>&1
+          case ${{ matrix.n }} in
+          fasih) pip install -q torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cpu; pip install -q 'coqui-tts==0.27.5' 'transformers==4.57.3' 'huggingface_hub<1' torchcodec==0.7.0 soundfile; pip uninstall -yq kernels || true; pip list 2>/dev/null | grep -iE '^(torch|transformers|coqui|torchcodec|hugging)'; python fasih.py;;
+          esac || true
+          ls out | wc -l
+      - if: always()
+        run: |
+          cd sawt2 && tar czf /tmp/sawt4-${{ matrix.n }}.tgz out
+          gh release upload natij /tmp/sawt4-${{ matrix.n }}.tgz --clobber
+          ls out/*.flac >/dev/null
