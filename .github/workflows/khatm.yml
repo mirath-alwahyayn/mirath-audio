@@ -1,0 +1,62 @@
+name: سماع التلاوات
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/khatm.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: khatm
+jobs:
+  sama:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        s: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: khatm
+      - run: |
+          sudo apt-get update -q >/dev/null 2>&1 || true
+          sudo apt-get install -yq ffmpeg >/dev/null 2>&1; ffmpeg -version | head -1; nproc
+          python3 -c 'import numpy' 2>/dev/null || pip install -q --break-system-packages numpy
+          mkdir -p /tmp/asr && cd /tmp/asr; G=https://github.com/k2-fsa/sherpa-onnx/releases/download
+          for f in v1.12.20/sherpa-onnx-v1.12.20-linux-x64-shared asr-models/sherpa-onnx-whisper-turbo asr-models/sherpa-onnx-whisper-small; do curl -sfL --retry 5 $G/$f.tar.bz2 | tar xj; done; ls
+      - run: |
+          if [ ${{ matrix.s }} -lt 15 ]; then python3 khatm/khatm.py ${{ matrix.s }} 15 /tmp/asr; else python3 khatm/sira.py $((${{ matrix.s }} - 15)) 5 /tmp/asr; fi
+          rm -rf /tmp/asr
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: khatm-${{ matrix.s }}
+          path: |
+            /tmp/khatm-*.json.gz
+            /tmp/khatmq-*.tgz
+            /tmp/sira-*.json.gz
+          retention-days: 3
+  natija:
+    needs: sama
+    if: always()
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {path: /tmp/n, merge-multiple: true}
+      - run: |
+          cd /tmp/n && python3 - <<'P'
+          import glob, gzip, json
+          def j(p):
+              O = {}
+              for f in glob.glob(f'**/{p}-*.json.gz', recursive=True): O.update(json.load(gzip.open(f, 'rt')))
+              json.dump(O, gzip.open(f'{p}-nat.json.gz', 'wt'), ensure_ascii=False, separators=(',', ':')); return O
+          a, b = j('khatm'), j('sira')
+          open('khatm-hal.txt', 'w').write(f"تم: {len(a)} قارئًا، {sum(v['n'] for v in a.values())} سورة، فيها الجملة {sum(len(v['h']) for v in a.values())}، ودروس السيرة {len(b)}\n")
+          P
+          cat khatm-hal.txt; mkdir -p q; for f in $(find . -name 'khatmq-*.tgz'); do tar xzf $f; done; tar czf khatm-q.tgz q
+          gh release upload natij khatm-nat.json.gz sira-nat.json.gz khatm-q.tgz khatm-hal.txt --clobber
