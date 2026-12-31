@@ -1,0 +1,56 @@
+name: سماع شروح الحديث
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/sama4.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: sama4
+jobs:
+  fahs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        s: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: sama
+      - run: |
+          sudo apt-get update -q >/dev/null 2>&1 || true
+          sudo apt-get install -yq ffmpeg >/dev/null 2>&1; ffmpeg -version | head -1
+          mkdir -p /tmp/asr && cd /tmp/asr; G=https://github.com/k2-fsa/sherpa-onnx/releases/download
+          for f in v1.12.20/sherpa-onnx-v1.12.20-linux-x64-shared asr-models/sherpa-onnx-whisper-turbo; do curl -sfL --retry 5 $G/$f.tar.bz2 | tar xj; done; ls
+      - run: python3 sama/sama.py sama/jobs4.json.gz ${{ matrix.s }} 20 /tmp/asr
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sama-${{ matrix.s }}
+          path: /tmp/sama-${{ matrix.s }}.json.gz
+          retention-days: 3
+  natija:
+    needs: fahs
+    if: always()
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {path: /tmp/n, merge-multiple: true}
+      - run: |
+          cd /tmp/n && python3 - <<'P'
+          import glob, gzip, json
+          O = {}
+          for f in glob.glob('**/sama-*.json.gz', recursive=True): O.update(json.load(gzip.open(f, 'rt')))
+          with gzip.open('sama4-nat.json.gz', 'wt') as g: json.dump(O, g, ensure_ascii=False, separators=(',', ':'))
+          x = [t for v in O.values() for t in v]
+          open('sama4-hal.txt', 'w').write(f"تم: {len(O)} درسًا، و{len(x)} عينة، وتعذر {sum(t[1] is None for t in x)}\n")
+          P
+          cat sama4-hal.txt
+          gh release view natij >/dev/null 2>&1 || gh release create natij --title natij --notes 'نتائج المهام' --latest=false
+          gh release upload natij sama4-nat.json.gz sama4-hal.txt --clobber
