@@ -4,7 +4,7 @@ import numpy as np
 from concurrent.futures import ThreadPoolExecutor
 S, K, R = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]; T0 = time.time(); LIM = float(os.environ.get('LIM', 17500)); BA = os.environ.get('BA', 'https://archive.org')
 sys.argv = ['x', '0', '1', R]; src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'khatm.py'), encoding='utf-8').read(); exec(src[:src.index('def tail(a)')].replace("S, K, R = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]; ", ''))
-I = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sira.json'))); W = f'/tmp/r{S}'; os.makedirs(W, exist_ok=True)
+I = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), os.environ.get('SJ', 'sira.json')))); W = f'/tmp/r{S}'; os.makedirs(W, exist_ok=True)
 def meta(i):
     for n in range(int(os.environ.get("TR", 5))):
         try: return json.load(urllib.request.urlopen(urllib.request.Request(f'{BA}/metadata/{i}', headers={'User-Agent': 'mirath-radio-check'}), timeout=60))['files']
