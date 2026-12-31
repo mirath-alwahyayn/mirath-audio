@@ -1,0 +1,60 @@
+name: سماع الأسماء الحسنى
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/asma.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: asma
+jobs:
+  sama:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        s: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: khatm
+      - run: |
+          sudo apt-get update -q >/dev/null 2>&1 || true
+          sudo apt-get install -yq ffmpeg >/dev/null 2>&1; ffmpeg -version | head -1; nproc
+          python3 -c 'import numpy' 2>/dev/null || pip install -q --break-system-packages numpy
+          mkdir -p /tmp/asr && cd /tmp/asr; G=https://github.com/k2-fsa/sherpa-onnx/releases/download
+          for f in v1.12.20/sherpa-onnx-v1.12.20-linux-x64-shared asr-models/sherpa-onnx-whisper-turbo; do curl -sfL --retry 5 $G/$f.tar.bz2 | tar xj; done; ls
+      - run: |
+          SJ=asma.json python3 khatm/sira.py ${{ matrix.s }} 10 /tmp/asr
+          rm -rf /tmp/asr
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: asma-${{ matrix.s }}
+          path: |
+            /tmp/sira-*.json.gz
+          retention-days: 3
+  natija:
+    needs: sama
+    if: always()
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {path: /tmp/n, merge-multiple: true}
+      - run: |
+          cd /tmp/n && python3 - <<'P'
+          import glob, gzip, json
+          def j(p):
+              O = {}
+              for f in glob.glob(f'**/{p}-*.json.gz', recursive=True): O.update(json.load(gzip.open(f, 'rt')))
+              json.dump(O, gzip.open(f'{p}-nat.json.gz', 'wt'), ensure_ascii=False, separators=(',', ':')); return O
+          b = j('sira')
+          open('asma-hal.txt', 'w').write(f"تم: {len(b)} درسًا\n")
+          P
+          cat asma-hal.txt; mv sira-nat.json.gz asma-nat.json.gz
+          gh release upload natij asma-nat.json.gz asma-hal.txt --clobber
