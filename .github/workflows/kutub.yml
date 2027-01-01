@@ -1,0 +1,21 @@
+name: kutub
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/kutub.yml']
+permissions:
+  contents: write
+concurrency: kutub
+jobs:
+  kutub:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          for f in kutub.py kutub-in.json; do gh api -H 'Accept: application/vnd.github.raw' "repos/$GH_REPO/contents/kutub/$f" > $f; done
+          python3 kutub.py kutub-in.json
+          gh release view natij >/dev/null 2>&1 || gh release create natij --title natij --notes 'نتائج المهام' --latest=false
+          gh release upload natij kutub.json.gz kutub-hal.txt --clobber
