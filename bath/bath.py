@@ -1,10 +1,11 @@
 """يقرأ حال البث المباشر لقنوات الدروس ويكتب live.json: {t, on:[{i,k,v}], ok, er}. ما يبث أكثر من 12 ساعة متصلة لا يُعد درسًا."""
 import concurrent.futures as F, json, re, subprocess, time
 
-MX = {'mx-badr': 'albadrnet', 'mx-wasi': 'wahatualsunnah', 'mx-ruhaili': 'sualruhaily', 'mx-haram': 'twjehdm1'}
+MX = {'mx-badr': 'albadrnet', 'mx-wasi': 'wahatualsunnah', 'mx-ruhaili': 'sualruhaily', 'mx-haram': 'twjehdm1', 'mx-dhafiri': '6405090'}
 YT = {'yt-wmngovksa': 'UC0XNCc-DU8J5_ksR-eufPaw', 'yt-twjehdm': 'UC3QAoXf9GN9xeQYhk-AZbTg', 'yt-ibntaymiyya.office': 'UCPINod5VQ-GrabRlI_v0cUw',
       'yt-muhaymid': 'UCfrMyVMyuIGMiGBzs98rYRw', 'yt-durusbazmool': 'UC6pZkgMbw5p4kA-9KSC3VLA', 'yt-dr.rushaydan': 'UCu6yXKCJEh7nW5D1n4qQlBw',
-      'yt-fawaidalqasim': 'UCUsUvtEnN2BYPt8vGcbyidA'}
+      'yt-fawaidalqasim': 'UCUsUvtEnN2BYPt8vGcbyidA', 'yt-khizana_62': 'UCScCUVQy8DKFJEZ4y1wGRmg',
+      'yt-tariqalqahtany': 'UCqHs0Qap-_9RaDW4u7vlGXw', 'yt-drdaghashalajmi': 'UCBFd1xODV6JPzfi2bfEjLYw'}
 CTL = 'UCos52azQNBgW63_9uDJoPDA'   # قناة تبث دائمًا: بها يُعرف أن قراءة يوتيوب سليمة، ولا تظهر في التنبيه
 UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 LONG = 12 * 3600
