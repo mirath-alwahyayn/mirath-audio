@@ -1,0 +1,52 @@
+name: سماع مواد 59
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/sama59.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: sama59
+jobs:
+  fahs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        s: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: sama
+      - run: |
+          sudo apt-get update -q >/dev/null 2>&1 || true
+          sudo apt-get install -yq ffmpeg python3-numpy >/dev/null 2>&1; ffmpeg -version | head -1
+          mkdir -p /tmp/asr && cd /tmp/asr; G=https://github.com/k2-fsa/sherpa-onnx/releases/download
+          for f in v1.12.20/sherpa-onnx-v1.12.20-linux-x64-shared asr-models/sherpa-onnx-whisper-turbo; do curl -sfL --retry 5 $G/$f.tar.bz2 | tar xj; done; ls
+      - run: /usr/bin/python3 sama/sama59.py sama/jobs59.json ${{ matrix.s }} /tmp/asr
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s59-${{ matrix.s }}
+          path: /tmp/s59-${{ matrix.s }}.json.gz
+          retention-days: 3
+  natija:
+    needs: fahs
+    if: always()
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {path: /tmp/n, merge-multiple: true}
+      - run: |
+          cd /tmp/n && python3 - <<'P'
+          import glob, gzip, json
+          O = [json.load(gzip.open(f, 'rt')) for f in sorted(glob.glob('**/s59-*.json.gz', recursive=True))]
+          with gzip.open('sama59-nat.json.gz', 'wt') as g: json.dump(O, g, ensure_ascii=False, separators=(',', ':'))
+          print(len(O), [(o['k'], o['a'], o['err'], len(o['t'])) for o in O])
+          P
+          gh release upload natij sama59-nat.json.gz --clobber
